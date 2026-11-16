@@ -8,7 +8,7 @@ Python stdlib + ffmpeg · без облака и телеметрии
 **by youpzdev** - [Telegram](https://t.me/youpzlabnsfw) · [TikTok](https://www.tiktok.com/@youpzdev)
 
 > [!IMPORTANT]
-> **Софт бесплатный и если кто-то будет требовать за это деньги, то его наебали.**
+> **Софт полностью бесплатный, если кто-то взял у вас за него деньги, то вас наебали.**
 
 ---
 
