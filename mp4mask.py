@@ -145,6 +145,8 @@ def _tail_frame(rate_index):
 
 def _replace_audio_tail(track):
     tables = track["tables"]
+    if track["samples"] <= TAIL_SAMPLES:
+        raise Mp4Error(f"звук слишком короткий для аудиохвоста, сэмплов: {track['samples']}")
     frame = _tail_frame(_aac_rate_index(tables[b"stsd"]))
     left = track["samples"] - TAIL_SAMPLES
     _stsz_write(tables[b"stsz"], _stsz_read(tables[b"stsz"])[:left] + [TAIL_FRAME_SIZE] * TAIL_SAMPLES)
@@ -162,7 +164,7 @@ def _replace_audio_tail(track):
     return frame * TAIL_SAMPLES
 
 
-def mask_tail(in_path, out_path, tail=True):
+def mask_tail(in_path, out_path):
     with open(in_path, "rb") as source:
         data = source.read()
     try:
@@ -194,32 +196,30 @@ def mask_tail(in_path, out_path, tail=True):
                  "samples": samples, "tail": False}
         tracks.append(track)
         (audio if kind == b"soun" else video).append(track)
-    if len(video) != 1 or len(audio) > 1:
-        raise Mp4Error(f"нужна одна видеодорожка и не больше одной аудиодорожки, "
+    if len(video) != 1 or len(audio) != 1:
+        raise Mp4Error(f"нужна одна видеодорожка и одна аудиодорожка, "
                        f"найдено {len(video)} и {len(audio)}")
-    tail = tail and bool(audio) and audio[0]["samples"] > TAIL_SAMPLES
-    if tail:
-        block = _replace_audio_tail(audio[0])
-        position = tree.index(moov)
-        tree.insert(position + 1, {"type": b"free", "header": 8, "start": moov["start"],
-                                   "size": moov["size"], "data": bytes(moov["size"] - 8)})
-        tree.append({"type": b"mdat", "header": 8, "start": len(data),
-                     "size": 8 + len(block), "data": block})
-        for _ in range(len(tracks) + 1):
-            shift = _box_size(moov)
-            end = sum(_box_size(box) for box in tree[:-1]) + 8
-            promoted = False
-            for track in tracks:
-                offsets = [value + shift for value in track["chunks"]] + ([end] if track["tail"] else [])
-                box = track["offsets"]
-                if box["type"] == b"stco" and any(value >= 2 ** 32 for value in offsets):
-                    box["type"] = b"co64"
-                    promoted = True
-                _stco_write(box, offsets)
-            if not promoted and _box_size(moov) == shift:
-                break
-        else:
-            raise Mp4Error("не удалось пересчитать смещения чанков")
+    block = _replace_audio_tail(audio[0])
+    position = tree.index(moov)
+    tree.insert(position + 1, {"type": b"free", "header": 8, "start": moov["start"],
+                               "size": moov["size"], "data": bytes(moov["size"] - 8)})
+    tree.append({"type": b"mdat", "header": 8, "start": len(data),
+                 "size": 8 + len(block), "data": block})
+    for _ in range(len(tracks) + 1):
+        shift = _box_size(moov)
+        end = sum(_box_size(box) for box in tree[:-1]) + 8
+        promoted = False
+        for track in tracks:
+            offsets = [value + shift for value in track["chunks"]] + ([end] if track["tail"] else [])
+            box = track["offsets"]
+            if box["type"] == b"stco" and any(value >= 2 ** 32 for value in offsets):
+                box["type"] = b"co64"
+                promoted = True
+            _stco_write(box, offsets)
+        if not promoted and _box_size(moov) == shift:
+            break
+    else:
+        raise Mp4Error("не удалось пересчитать смещения чанков")
     out_path = os.fspath(out_path)
     tmp_path = out_path + ".part"
     try:
@@ -232,4 +232,3 @@ def mask_tail(in_path, out_path, tail=True):
         except FileNotFoundError:
             pass
         raise
-    return {"tail_samples": TAIL_SAMPLES if tail else 0}
