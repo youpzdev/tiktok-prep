@@ -22,3 +22,7 @@
 !/static/fonts/manrope-OFL.txt
 !/static/fonts/unbounded-OFL.txt
 !/README.md
+!/docs/
+/docs/*
+!/docs/before.jpg
+!/docs/after.jpg
