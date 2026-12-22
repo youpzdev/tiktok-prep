@@ -23,10 +23,12 @@
 
 <table>
 <tr>
-<td width="25%" valign="top"><img src="docs/icons/copy.svg" width="40" alt=""><br><b>Бит в бит</b><br>H.264 до 1080p60 копируется, картинку никто не трогает.</td>
-<td width="25%" valign="top"><img src="docs/icons/sliders.svg" width="40" alt=""><br><b>Один режим</b><br>Настроек нет, испортить нечего. Остался путь, проверенный заливкой.</td>
-<td width="25%" valign="top"><img src="docs/icons/bolt.svg" width="40" alt=""><br><b>Секунды</b><br>Ролик на 50 МБ скопировался примерно за секунду.</td>
-<td width="25%" valign="top"><img src="docs/icons/lock.svg" width="40" alt=""><br><b>Всё у тебя</b><br>Без облака и телеметрии, видео не покидает компьютер.</td>
+<td width="50%" valign="top"><img src="docs/icons/copy.svg" width="40" alt=""><br><b>Бит в бит</b><br>H.264 до 1080p60 копируется, картинку никто не трогает.</td>
+<td width="50%" valign="top"><img src="docs/icons/sliders.svg" width="40" alt=""><br><b>Один режим</b><br>Настроек нет, испортить нечего. Остался путь, проверенный заливкой.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/icons/bolt.svg" width="40" alt=""><br><b>Секунды</b><br>Ролик на 50 МБ скопировался примерно за секунду.</td>
+<td width="50%" valign="top"><img src="docs/icons/lock.svg" width="40" alt=""><br><b>Всё у тебя</b><br>Без облака и телеметрии, видео не покидает компьютер.</td>
 </tr>
 </table>
 
@@ -46,9 +48,16 @@ winget install Gyan.FFmpeg
 
 <table>
 <tr>
-<td width="33%" valign="top"><img src="docs/icons/drop.svg" width="40" alt=""><br><b>1. Кинь</b><br>Перетащи файлы в окно, выбери кнопкой или возьми папку целиком.</td>
-<td width="33%" valign="top"><img src="docs/icons/film.svg" width="40" alt=""><br><b>2. Обработай</b><br>Нажми "Обработать". Очередь можно отменить.</td>
-<td width="33%" valign="top"><img src="docs/icons/upload.svg" width="40" alt=""><br><b>3. Залей</b><br>Забери MP4 и загрузи его через сайт TikTok с компьютера.</td>
+<td><img src="docs/icons/drop.svg" width="40" alt=""></td>
+<td width="100%"><b>1. Кинь</b><br>Перетащи файлы в окно, выбери кнопкой или возьми папку целиком.</td>
+</tr>
+<tr>
+<td><img src="docs/icons/film.svg" width="40" alt=""></td>
+<td width="100%"><b>2. Обработай</b><br>Нажми "Обработать". Очередь можно отменить.</td>
+</tr>
+<tr>
+<td><img src="docs/icons/upload.svg" width="40" alt=""></td>
+<td width="100%"><b>3. Залей</b><br>Забери MP4 и загрузи его через сайт TikTok с компьютера.</td>
 </tr>
 </table>
 
