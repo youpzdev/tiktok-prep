@@ -120,7 +120,7 @@ summary::-webkit-details-marker { display: none; }
 .drop-veil { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; pointer-events: none; color: var(--cream); background: rgba(19,3,2,.5); animation: veil var(--slow) var(--ease); }
 .drop-veil strong { font: 900 min(12vw,150px)/.9 var(--font-heading); letter-spacing: -.07em; text-align: center; }
 
-@keyframes row-enter { from { opacity: 0; transform: translateY(8px); } }
+@keyframes row-enter { from { opacity: 0; transform: translateY(-8px); } }
 @keyframes row-leave { to { opacity: 0; transform: translateX(12px); } }
 @keyframes veil { from { opacity: 0; } }
 

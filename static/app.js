@@ -163,7 +163,7 @@ function render() {
     p.row.querySelector(".ico use").setAttribute("href", item.status === "done" ? "#i-check" : "#i-file");
     if (previousStatus && previousStatus !== item.status && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       p.row.getAnimations().forEach(animation => animation.cancel());
-      p.row.animate([{ opacity: .45, transform: "translateY(3px)" }, { opacity: 1, transform: "translateY(0)" }], { duration: 280, easing: "cubic-bezier(.2,.7,.2,1)" });
+      p.row.animate([{ opacity: .45, transform: "translateY(-3px)" }, { opacity: 1, transform: "translateY(0)" }], { duration: 280, easing: "cubic-bezier(.2,.7,.2,1)" });
     }
     text(p.name, item.name);
     text(p.status, item.status === "processing" ? `${t(item.progress >= .96 ? "patching" : "processing")} ${Math.round((item.progress || 0) * 100)}%` : t(item.status));
@@ -228,7 +228,7 @@ async function browse(mode, button) {
   if (state.running || state.starting || state.pending) return;
   button.disabled = true; showNotice();
   try {
-    const result = await request("/api/browse", { mode }, 120000);
+    const result = await request("/api/browse", { mode }, 610000);
     if (result.paths?.length) await addPaths(result.paths);
     else if (mode === "folder" && result.cancelled === false) showNotice(t("no_folder"));
   } catch (error) { report("/api/browse", error); }
