@@ -13,17 +13,17 @@ const messages = {
   engine_restart_help: ["Работает прежний сервер. Закрой его окно и запусти start.bat заново.", "The previous server is running. Close its window and run start.bat again."],
   engine_help: ["Для обработки установи ffmpeg: winget install Gyan.FFmpeg", "Install ffmpeg to process videos: winget install Gyan.FFmpeg"],
   retry: ["Повторить", "Retry"], btn_files: ["Добавить ещё", "Add more"], btn_folder: ["Взять папку целиком", "Take a whole folder"],
+  promise: ["H.264 до 1080p60 копируется бит в бит. Остальное один раз перекодируется под 1080p60. В последние 0,1 секунды звука встают служебные кадры, на них и держится приём.", "H.264 up to 1080p60 is copied bit for bit. Everything else is re-encoded once to 1080p60. The last 0.1 seconds of sound become service frames, that is what makes it work."],
+  copied: ["без пережатия", "not re-encoded"], encoded: ["перекодировано", "re-encoded"],
   empty_title: ["Кидай сюда", "Drop it here"],
-  mode_choice: ["Режим обработки", "Processing mode"], 
-  mode_stealth_note: ["H.264 до 1080p60 копируется без пережатия. Остальное перекодируется под этот размер.", "H.264 up to 1080p60 is copied without re-encoding. Everything else is re-encoded to fit."],
-  mode_max_note: ["H.264 до 4K и 120 FPS копируется без пережатия. Остальное кодируется дольше, зато бережнее.", "H.264 up to 4K and 120 FPS is copied without re-encoding. The rest encodes slower, at higher quality."],
-  up_to: ["до {value}", "up to {value}"],
-  tail_name: ["Аудиохвост", "Audio tail"],
-  tail_note: ["Меняет последние 0,1 секунды звука на служебные кадры. Без звука в ролике не сработает.", "Replaces the last 0.1 seconds of sound with service frames. Needs an audio track."],
+  
+  
+  
+  
+  
   btn_clear: ["Очистить", "Clear"], btn_cancel: ["Отменить", "Cancel"],
   btn_choose: ["Выбрать видео", "Choose videos"], btn_start_count: ["Обработать ({n})", "Process ({n})"], btn_working: ["Обработка", "Processing"],
   btn_starting: ["Запуск", "Starting"], btn_open: ["Открыть папку", "Open folder"],
-  
   
   local_processing: ["Обработка на твоём компьютере", "Processed on your computer"], footer_note: ["Бесплатно для личного использования", "Free for personal use"],
   drop_now: ["Отпускай", "Let go"],
@@ -42,13 +42,12 @@ const messages = {
   start_uncertain: ["Ответ запуска не получен: {reason}. Нажми \"Повторить запуск\", чтобы восстановить ту же задачу.", "No start response: {reason}. Select \"Retry start\" to recover the same job."],
   retry_start: ["Повторить запуск", "Retry start"],
   server_restarted: ["Сервер был перезапущен. Итог прошлого запуска неизвестен: проверь папку результата перед новой обработкой.", "The server restarted. The previous outcome is unknown: check the output folder before processing again."],
-  warning_short_audio: ["Звук короче 0,1 секунды, аудиохвост не добавлен", "The sound is shorter than 0.1 seconds, so the audio tail was not added"],
-  warning_no_audio: ["В видео нет звука, аудиохвост не добавлен", "The video has no audio, so the audio tail was not added"],
+  
   close: ["Закрыть", "Close"], saved_job: ["Не удалось восстановить задачу: {reason}", "Could not restore the job: {reason}"], result_location: ["Где сохранён файл", "File location"],
 };
 let language = localStorage.getItem("lang") || (navigator.language.startsWith("ru") ? "ru" : "en");
 if (!["ru", "en"].includes(language)) language = "ru";
-const state = { queue: [], modes: [], mode: localStorage.getItem("mode") || "stealth", engine: false, running: false, starting: false, job: null, batch: [], out: "", uploading: false, pending: null };
+const state = { queue: [], engine: false, running: false, starting: false, job: null, batch: [], out: "", uploading: false, pending: null };
 const restartable = new Set(["queued", "error", "cancelled"]);
 const rowNodes = new Map();
 let pollTimer;
@@ -95,17 +94,14 @@ function applyLanguage(value) {
   document.querySelectorAll("[data-lang]").forEach(button => { const active = button.dataset.lang === value; button.classList.toggle("on", active); button.setAttribute("aria-pressed", String(active)); });
   $("#notice-close").setAttribute("aria-label", t("close"));
   $("#hero-title").dataset.row = t("hero_row");
-  $("#modes").setAttribute("aria-label", t("mode_choice"));
   $("#queue").setAttribute("aria-label", t("queue_title"));
   text($("#engine-text"), t(state.engine ? "engine_ready" : $("#engine").dataset.status || "engine_check"));
-  renderModes(); render();
+  render();
 }
 
 async function checkEngine() {
   try {
     const status = await request("/api/status");
-    state.modes = status.modes || [];
-    if (!state.modes.some(mode => mode.id === state.mode)) state.mode = status.default_mode;
     state.instance = status.instance_id || null;
     if (state.pending && state.pending.instance !== state.instance) {
       for (const item of state.queue) if (state.pending.body.paths.includes(item.path)) Object.assign(item, { status: "error", message: t("server_restarted") });
@@ -124,32 +120,8 @@ async function checkEngine() {
     $("#engine").title = `/api/status: ${error.message}`;
   }
   $("#btn-reconnect").hidden = state.engine;
-  renderModes(); render();
+  render();
   return state.engine;
-}
-
-function renderModes() {
-  const container = $("#modes");
-  const ids = state.modes.map(mode => mode.id).join(",");
-  if (container.dataset.ids !== ids) {
-    container.dataset.ids = ids;
-    container.replaceChildren(...state.modes.map(mode => {
-      const button = element("button", "mode");
-      button.type = "button"; button.dataset.mode = mode.id; button.setAttribute("role", "radio");
-      button.append(element("b", "", mode.label), element("small"));
-      return button;
-    }));
-  }
-  const buttons = [...container.querySelectorAll("button")];
-  buttons.forEach(button => {
-    const mode = state.modes.find(item => item.id === button.dataset.mode);
-    button.classList.toggle("on", mode.id === state.mode);
-    text(button.querySelector("small"), t("up_to", { value: `${mode.max_short}p${mode.max_fps}` }));
-    button.setAttribute("aria-checked", String(mode.id === state.mode)); button.tabIndex = mode.id === state.mode ? 0 : -1;
-    button.disabled = state.running || state.starting || !!state.pending;
-  });
-  container.style.setProperty("--mode-index", String(Math.max(0, state.modes.findIndex(mode => mode.id === state.mode))));
-  text($("#mode-note"), t(`mode_${state.mode}_note`));
 }
 
 function fileSpec(info) {
@@ -163,9 +135,9 @@ function createRow(item) {
   remove.addEventListener("click", () => { if (!state.running && !state.starting && !state.pending) { state.queue = state.queue.filter(file => file.path !== item.path); render(); } });
   side.append(status, remove);
   const bar = element("div", "row-bar"), fill = element("div", "row-bar-fill"); bar.append(fill);
-  const error = element("details", "row-err"), summary = element("summary"), detail = element("pre"), warning = element("div", "row-warn"); error.append(summary, detail);
-  row.append(icon("file"), name, side, meta, bar, error, warning);
-  return { row, name, meta, status, remove, bar, fill, error, summary, detail, warning };
+  const error = element("details", "row-err"), summary = element("summary"), detail = element("pre"); error.append(summary, detail);
+  row.append(icon("file"), name, side, meta, bar, error);
+  return { row, name, meta, status, remove, bar, fill, error, summary, detail };
 }
 
 function render() {
@@ -196,18 +168,15 @@ function render() {
     text(p.name, item.name);
     text(p.status, item.status === "processing" ? `${t(item.progress >= .96 ? "patching" : "processing")} ${Math.round((item.progress || 0) * 100)}%` : t(item.status));
     const before = fileSpec(item.before || item.info), after = fileSpec(item.after);
-    text(p.meta, after || before);
+    text(p.meta, item.status === "done" ? `${after} / ${t(item.copied ? "copied" : "encoded")}` : after || before);
     p.remove.hidden = state.running || state.starting || !!state.pending; p.remove.setAttribute("aria-label", `${t("remove")}: ${item.name}`);
     p.bar.hidden = item.status !== "processing"; p.fill.style.width = `${Math.round((item.progress || 0) * 100)}%`;
     p.error.hidden = item.status !== "error"; text(p.summary, t("show_error")); text(p.detail, item.message || "");
-    p.warning.hidden = !item.warning; text(p.warning, item.warning ? t(`warning_${item.warning}`) : "");
   }
   $("#empty").hidden = $("#btn-folder").hidden = state.queue.length > 0;
   $("#queue-head").hidden = state.queue.length === 0;
   const locked = state.running || state.starting || !!state.pending;
   for (const id of ["#btn-files", "#btn-folder", "#empty"]) $(id).disabled = locked;
-  $("#tail").disabled = locked;
-  $("#modes").querySelectorAll("button").forEach(button => { button.disabled = locked; });
   const pending = state.queue.filter(item => restartable.has(item.status)).length;
   const adding = !pending && !state.pending && !state.running && !state.starting;
   $("#btn-start").dataset.action = adding ? "add" : "process";
@@ -276,16 +245,16 @@ async function start(cancelAfterStart = false) {
     if (!await checkEngine()) return;
     if (pendingRequest && !state.pending) return;
     if (!state.pending) {
-      const body = { paths: batch.map(item => item.path), mode: state.mode, tail: $("#tail").checked, request_id: crypto.randomUUID().replaceAll("-", "") };
-      state.pending = { body, queue: state.queue, mode: state.mode, instance: state.instance };
+      const body = { paths: batch.map(item => item.path), request_id: crypto.randomUUID().replaceAll("-", "") };
+      state.pending = { body, queue: state.queue, instance: state.instance };
       sessionStorage.setItem("pending-job", JSON.stringify(state.pending));
     }
     const result = await request("/api/process", state.pending.body);
     if (!result.job) throw new Error("/api/process: missing job id");
-    for (const item of batch) Object.assign(item, { status: "queued", progress: 0, message: "", warning: null, after: null, dst: null });
+    for (const item of batch) Object.assign(item, { status: "queued", progress: 0, message: "", after: null, dst: null });
     state.job = result.job; state.batch = batch.map(item => item.path); state.running = true;
     state.pending = null; sessionStorage.removeItem("pending-job");
-    sessionStorage.setItem("active-job", JSON.stringify({ job: state.job, batch: state.batch, queue: state.queue, mode: state.mode }));
+    sessionStorage.setItem("active-job", JSON.stringify({ job: state.job, batch: state.batch, queue: state.queue }));
     if (cancelAfterStart) {
       try { await request("/api/cancel", { job: state.job }); }
       catch (error) { report("/api/cancel", error); }
@@ -359,16 +328,6 @@ function uploadFiles(files) {
 }
 
 $("#lang").addEventListener("click", event => { const button = event.target.closest("[data-lang]"); if (button) applyLanguage(button.dataset.lang); });
-$("#tail").checked = localStorage.getItem("tail") !== "0";
-$("#tail").addEventListener("change", () => localStorage.setItem("tail", $("#tail").checked ? "1" : "0"));
-function selectMode(id) { state.mode = id; localStorage.setItem("mode", id); renderModes(); }
-$("#modes").addEventListener("click", event => { const button = event.target.closest("[data-mode]"); if (button && !state.running && !state.starting && !state.pending) selectMode(button.dataset.mode); });
-$("#modes").addEventListener("keydown", event => {
-  if (state.running || state.starting || state.pending || !state.modes.length || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
-  event.preventDefault(); const count = state.modes.length, index = state.modes.findIndex(mode => mode.id === state.mode);
-  const next = event.key === "Home" ? 0 : event.key === "End" ? count - 1 : (index + (["ArrowLeft", "ArrowUp"].includes(event.key) ? -1 : 1) + count) % count;
-  selectMode(state.modes[next].id); $("#modes .on").focus();
-});
 $("#btn-files").addEventListener("click", event => browse("files", event.currentTarget));
 $("#empty").addEventListener("click", event => browse("files", event.currentTarget));
 $("#btn-folder").addEventListener("click", event => browse("folder", event.currentTarget));
@@ -387,7 +346,7 @@ window.addEventListener("drop", event => { event.preventDefault(); dragDepth = 0
 document.addEventListener("keydown", event => { if (event.key === "Escape") { showNotice(); dragDepth = 0; $("#drop-veil").hidden = true; } });
 try {
   const pending = JSON.parse(sessionStorage.getItem("pending-job") || "null");
-  if (pending?.body?.request_id && Array.isArray(pending.queue)) { state.pending = pending; state.queue = pending.queue; state.mode = pending.mode; showNotice(t("start_uncertain", { reason: "/api/process" })); }
+  if (pending?.body?.request_id && Array.isArray(pending.queue)) { state.pending = pending; state.queue = pending.queue; showNotice(t("start_uncertain", { reason: "/api/process" })); }
   const saved = JSON.parse(sessionStorage.getItem("active-job") || "null");
   if (saved?.job && Array.isArray(saved.queue) && Array.isArray(saved.batch)) { Object.assign(state, saved, { running: true, pending: null }); sessionStorage.removeItem("pending-job"); void poll(); }
 } catch (error) { sessionStorage.removeItem("active-job"); showNotice(t("saved_job", { reason: error.message })); }

@@ -1,7 +1,7 @@
 "use strict";
 
 const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
-const pressable = ".button, .text-button, .icon-btn, .mode, .drop-area";
+const pressable = ".button, .text-button, .icon-btn, .drop-area";
 const touches = new Map();
 let touchFrame = 0, touchTime = 0;
 

@@ -47,8 +47,7 @@
       <button class="drop-area" id="empty" type="button"><svg class="ico" aria-hidden="true"><use href="#i-drop"/></svg><strong data-i18n="empty_title">Кидай сюда</strong><small>MP4, MOV, MKV, WEBM</small></button>
       <button class="text-button folder-button" id="btn-folder" type="button"><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg><span data-i18n="btn_folder">Взять папку целиком</span></button>
     </div>
-    <div><div class="mode-list" id="modes" role="radiogroup" aria-label="Режим обработки"></div><p id="mode-note" class="mode-note"></p></div>
-    <label class="switch" for="tail"><strong data-i18n="tail_name">Аудиохвост</strong><small data-i18n="tail_note"></small><input id="tail" type="checkbox" checked><span class="switch-track" aria-hidden="true"></span></label>
+    <p class="promise" data-i18n="promise">H.264 до 1080p60 копируется бит в бит.</p>
     <div id="jobline" class="jobline" role="status" hidden><div class="progress-track"><div id="jobbar-fill"></div></div><span id="jobtext"></span></div>
     <div class="result" id="result" role="status" hidden><div><strong id="result-text"></strong><details class="result-location"><summary data-i18n="result_location">Где сохранён файл</summary><span id="foot-out" class="result-path"></span></details></div><button class="button secondary" id="btn-open" type="button"><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg><span data-i18n="btn_open">Открыть папку</span></button></div>
     <div class="dock-actions"><button class="button primary" id="btn-start" type="button"><span data-i18n="btn_choose">Выбрать видео</span><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg></button><button class="button" id="btn-clear" type="button" hidden><span data-i18n="btn_clear">Очистить</span></button></div>
