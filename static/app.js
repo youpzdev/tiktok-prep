@@ -2,33 +2,31 @@
 
 const $ = selector => document.querySelector(selector);
 const messages = {
-  nav_process: ["Обработать видео", "Prepare a video"],
-  eyebrow: ["Подготовка видео к публикации", "Video preparation for upload"],
-  hero_first: ["Подготовь видео", "Prepare your video"], hero_second: ["к TikTok.", "for TikTok."],
-  hero_description: ["Добавь видео, выбери Stealth или Max и забери готовый MP4.", "Add a video, choose Stealth or Max, and get the finished MP4."],
+  hero_first: ["Тикток", "TikTok"], hero_second: ["жмёт.", "crushes."],
+  hero_third: ["Мы нет.", "We don't."], hero_row: ["ЖМЁТ", "CRUSH"],
+  hero_hint: ["Поводи курсором по буквам. Под стеклом не сжато.", "Move the cursor over the letters. Under the glass nothing is compressed."],
+  hero_description: ["Кинь ролик, забери MP4, заливай с компьютера.", "Drop a video, take the MP4, upload from your computer."],
   workspace_title: ["Подготовить видео", "Prepare a video"], queue_title: ["Очередь", "Queue"],
   engine_check: ["Проверка ffmpeg", "Checking ffmpeg"], engine_ready: ["Готов к обработке", "Ready to process"],
   engine_missing: ["Нужен ffmpeg", "ffmpeg required"], engine_offline: ["Нет соединения", "Disconnected"],
   engine_restart: ["Перезапусти сервер", "Restart the server"],
   engine_restart_help: ["Работает прежний сервер. Закрой его окно и запусти start.bat заново.", "The previous server is running. Close its window and run start.bat again."],
   engine_help: ["Для обработки установи ffmpeg: winget install Gyan.FFmpeg", "Install ffmpeg to process videos: winget install Gyan.FFmpeg"],
-  retry: ["Повторить", "Retry"], btn_files: ["Добавить ещё", "Add more"], btn_folder: ["Или выбери папку", "Or choose a folder"],
-  empty_title: ["Перетащи видео сюда", "Drop your videos here"],
-  modes_title: ["Выбранный режим", "Selected mode"], mode_choice: ["Режим обработки", "Processing mode"], settings: ["Настройки", "Settings"],
-  mode_stealth_note: ["Stealth готовит видео до 1080p60 и рассчитывает битрейт по исходнику. Выбирай для обычной обработки. Метод фиктивных аудиосэмплов тот же, что у Max.", "Stealth prepares video up to 1080p60 and calculates bitrate from the source. Choose it for regular processing. It uses the same ghost sample method as Max."],
-  mode_max_note: ["Max сохраняет разрешение до 4K и частоту до 120 FPS, если они есть в исходнике. Перекодирует с приоритетом качества и применяет тот же метод фиктивных аудиосэмплов, что Stealth. Обработка дольше, файл может стать больше. Автор подтвердил публикацию в 4K/120. Результат других загрузок может отличаться.", "Max retains resolution up to 4K and frame rate up to 120 FPS when present in the source. It re-encodes with a focus on quality and uses the same ghost sample method as Stealth. Processing takes longer, and the file may be larger. The author confirmed a 4K/120 upload. Results may differ for other uploads."],
-  size_label: ["Размер", "Dimensions"], fps_label: ["Частота", "Frame rate"], up_to: ["до {value}", "up to {value}"],
-  ghost_name: ["Фиктивные аудиосэмплы", "Ghost audio samples"],
-  ghost_note: ["В одной аудиодорожке число сэмплов увеличивается в 10 раз. Реальный звук сохраняется. Фиктивный хвост может влиять на совместимость с плеерами.", "The sample count grows tenfold in a single audio track. Real audio is preserved. The ghost tail may affect player compatibility."],
+  retry: ["Повторить", "Retry"], btn_files: ["Добавить ещё", "Add more"], btn_folder: ["Взять папку целиком", "Take a whole folder"],
+  empty_title: ["Кидай сюда", "Drop it here"],
+  mode_choice: ["Режим обработки", "Processing mode"], 
+  mode_stealth_note: ["H.264 до 1080p60 копируется без пережатия. Остальное перекодируется под этот размер.", "H.264 up to 1080p60 is copied without re-encoding. Everything else is re-encoded to fit."],
+  mode_max_note: ["H.264 до 4K и 120 FPS копируется без пережатия. Остальное кодируется дольше, зато бережнее.", "H.264 up to 4K and 120 FPS is copied without re-encoding. The rest encodes slower, at higher quality."],
+  up_to: ["до {value}", "up to {value}"],
+  tail_name: ["Аудиохвост", "Audio tail"],
+  tail_note: ["Меняет последние 0,1 секунды звука на служебные кадры. Без звука в ролике не сработает.", "Replaces the last 0.1 seconds of sound with service frames. Needs an audio track."],
   btn_clear: ["Очистить", "Clear"], btn_cancel: ["Отменить", "Cancel"],
   btn_choose: ["Выбрать видео", "Choose videos"], btn_start_count: ["Обработать ({n})", "Process ({n})"], btn_working: ["Обработка", "Processing"],
   btn_starting: ["Запуск", "Starting"], btn_open: ["Открыть папку", "Open folder"],
-  guide_one_title: ["До 1080p60", "Up to 1080p60"],
-  guide_one: ["Обычная подготовка с фиктивными аудиосэмплами. Ограничивает разрешение и FPS, быстрее обрабатывает большие исходники.", "Regular preparation with ghost audio samples. Caps resolution and FPS for faster processing of large source files."],
-  guide_two_title: ["До 4K и 120 FPS", "Up to 4K and 120 FPS"],
-  guide_two: ["Сохраняет высокое разрешение и FPS исходника. Тот же метод аудиосэмплов, кодирование с приоритетом качества. Медленнее, файл может стать больше.", "Retains the source resolution and FPS up to the higher limits. The same audio sample method, with quality-focused encoding. Slower, with potentially larger files."],
+  
+  
   local_processing: ["Обработка на твоём компьютере", "Processed on your computer"], footer_note: ["Бесплатно для личного использования", "Free for personal use"],
-  drop_now: ["Отпусти, чтобы добавить", "Drop to add videos"],
+  drop_now: ["Отпускай", "Let go"],
   queued: ["В очереди", "Queued"], probing: ["Анализ", "Analyzing"], processing: ["Кодирование", "Encoding"],
   done: ["Готово", "Done"], error: ["Ошибка", "Error"], cancelled: ["Отменено", "Cancelled"],
   patching: ["Контейнер", "Container"], remove: ["Убрать", "Remove"], show_error: ["Подробности ошибки", "Error details"],
@@ -44,7 +42,8 @@ const messages = {
   start_uncertain: ["Ответ запуска не получен: {reason}. Нажми \"Повторить запуск\", чтобы восстановить ту же задачу.", "No start response: {reason}. Select \"Retry start\" to recover the same job."],
   retry_start: ["Повторить запуск", "Retry start"],
   server_restarted: ["Сервер был перезапущен. Итог прошлого запуска неизвестен: проверь папку результата перед новой обработкой.", "The server restarted. The previous outcome is unknown: check the output folder before processing again."],
-  warning_mask_incomplete: ["Подпись кодировщика осталась в контейнере", "The encoder signature remains in the container"],
+  warning_short_audio: ["Звук короче 0,1 секунды, аудиохвост не добавлен", "The sound is shorter than 0.1 seconds, so the audio tail was not added"],
+  warning_no_audio: ["В видео нет звука, аудиохвост не добавлен", "The video has no audio, so the audio tail was not added"],
   close: ["Закрыть", "Close"], saved_job: ["Не удалось восстановить задачу: {reason}", "Could not restore the job: {reason}"], result_location: ["Где сохранён файл", "File location"],
 };
 let language = localStorage.getItem("lang") || (navigator.language.startsWith("ru") ? "ru" : "en");
@@ -95,7 +94,7 @@ function applyLanguage(value) {
   document.querySelectorAll("[data-i18n]").forEach(node => text(node, t(node.dataset.i18n)));
   document.querySelectorAll("[data-lang]").forEach(button => { const active = button.dataset.lang === value; button.classList.toggle("on", active); button.setAttribute("aria-pressed", String(active)); });
   $("#notice-close").setAttribute("aria-label", t("close"));
-  $("#settings-close").setAttribute("aria-label", t("close"));
+  $("#hero-title").dataset.row = t("hero_row");
   $("#modes").setAttribute("aria-label", t("mode_choice"));
   $("#queue").setAttribute("aria-label", t("queue_title"));
   text($("#engine-text"), t(state.engine ? "engine_ready" : $("#engine").dataset.status || "engine_check"));
@@ -137,7 +136,7 @@ function renderModes() {
     container.replaceChildren(...state.modes.map(mode => {
       const button = element("button", "mode");
       button.type = "button"; button.dataset.mode = mode.id; button.setAttribute("role", "radio");
-      button.textContent = mode.label;
+      button.append(element("b", "", mode.label), element("small"));
       return button;
     }));
   }
@@ -145,14 +144,12 @@ function renderModes() {
   buttons.forEach(button => {
     const mode = state.modes.find(item => item.id === button.dataset.mode);
     button.classList.toggle("on", mode.id === state.mode);
+    text(button.querySelector("small"), t("up_to", { value: `${mode.max_short}p${mode.max_fps}` }));
     button.setAttribute("aria-checked", String(mode.id === state.mode)); button.tabIndex = mode.id === state.mode ? 0 : -1;
     button.disabled = state.running || state.starting || !!state.pending;
   });
   container.style.setProperty("--mode-index", String(Math.max(0, state.modes.findIndex(mode => mode.id === state.mode))));
-  const selected = state.modes.find(mode => mode.id === state.mode);
   text($("#mode-note"), t(`mode_${state.mode}_note`));
-  text($("#mode-size"), selected ? t("up_to", { value: `${selected.max_short} x ${selected.max_long}` }) : "-");
-  text($("#mode-fps"), selected?.max_fps ? t("up_to", { value: `${selected.max_fps} fps` }) : "-");
 }
 
 function fileSpec(info) {
@@ -205,11 +202,11 @@ function render() {
     p.error.hidden = item.status !== "error"; text(p.summary, t("show_error")); text(p.detail, item.message || "");
     p.warning.hidden = !item.warning; text(p.warning, item.warning ? t(`warning_${item.warning}`) : "");
   }
-  $("#empty").hidden = state.queue.length > 0;
+  $("#empty").hidden = $("#btn-folder").hidden = state.queue.length > 0;
   $("#queue-head").hidden = state.queue.length === 0;
   const locked = state.running || state.starting || !!state.pending;
-  for (const id of ["#btn-files", "#btn-folder"]) $(id).disabled = locked;
-  $("#ghost").disabled = locked;
+  for (const id of ["#btn-files", "#btn-folder", "#empty"]) $(id).disabled = locked;
+  $("#tail").disabled = locked;
   $("#modes").querySelectorAll("button").forEach(button => { button.disabled = locked; });
   const pending = state.queue.filter(item => restartable.has(item.status)).length;
   const adding = !pending && !state.pending && !state.running && !state.starting;
@@ -225,12 +222,14 @@ function render() {
   text($("#result-text"), completed.length ? t("result", { n: completed.length }) : t("result_none"));
   state.out = completed.at(-1)?.dst || ""; text($("#foot-out"), state.out); $("#btn-open").hidden = !state.out;
   $("#jobline").hidden = !state.running;
+  document.body.dataset.progress = $("#result").hidden ? "0" : "1";
   if (state.running) {
     const batch = state.queue.filter(item => state.batch.includes(item.path));
     const finished = item => ["done", "error", "cancelled"].includes(item.status);
     const sum = batch.reduce((total, item) => total + (finished(item) ? 1 : item.progress || 0), 0);
     const percent = batch.length ? Math.round(sum * 100 / batch.length) : 0;
     $("#jobbar-fill").style.width = `${percent}%`;
+    document.body.dataset.progress = String(percent / 100);
     text($("#jobtext"), t("progress", { done: batch.filter(finished).length, total: batch.length, percent }));
   }
 }
@@ -277,7 +276,7 @@ async function start(cancelAfterStart = false) {
     if (!await checkEngine()) return;
     if (pendingRequest && !state.pending) return;
     if (!state.pending) {
-      const body = { paths: batch.map(item => item.path), mode: state.mode, ghost: $("#ghost").checked ? 10 : 0, request_id: crypto.randomUUID().replaceAll("-", "") };
+      const body = { paths: batch.map(item => item.path), mode: state.mode, tail: $("#tail").checked, request_id: crypto.randomUUID().replaceAll("-", "") };
       state.pending = { body, queue: state.queue, mode: state.mode, instance: state.instance };
       sessionStorage.setItem("pending-job", JSON.stringify(state.pending));
     }
@@ -360,8 +359,8 @@ function uploadFiles(files) {
 }
 
 $("#lang").addEventListener("click", event => { const button = event.target.closest("[data-lang]"); if (button) applyLanguage(button.dataset.lang); });
-$("#ghost").checked = localStorage.getItem("ghost") !== "0";
-$("#ghost").addEventListener("change", () => localStorage.setItem("ghost", $("#ghost").checked ? "1" : "0"));
+$("#tail").checked = localStorage.getItem("tail") !== "0";
+$("#tail").addEventListener("change", () => localStorage.setItem("tail", $("#tail").checked ? "1" : "0"));
 function selectMode(id) { state.mode = id; localStorage.setItem("mode", id); renderModes(); }
 $("#modes").addEventListener("click", event => { const button = event.target.closest("[data-mode]"); if (button && !state.running && !state.starting && !state.pending) selectMode(button.dataset.mode); });
 $("#modes").addEventListener("keydown", event => {
@@ -371,6 +370,7 @@ $("#modes").addEventListener("keydown", event => {
   selectMode(state.modes[next].id); $("#modes .on").focus();
 });
 $("#btn-files").addEventListener("click", event => browse("files", event.currentTarget));
+$("#empty").addEventListener("click", event => browse("files", event.currentTarget));
 $("#btn-folder").addEventListener("click", event => browse("folder", event.currentTarget));
 $("#btn-start").addEventListener("click", event => {
   if (event.currentTarget.dataset.action === "add") void browse("files", event.currentTarget);
@@ -384,14 +384,7 @@ window.addEventListener("dragenter", event => { event.preventDefault(); dragDept
 window.addEventListener("dragover", event => event.preventDefault());
 window.addEventListener("dragleave", () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $("#drop-veil").hidden = true; });
 window.addEventListener("drop", event => { event.preventDefault(); dragDepth = 0; $("#drop-veil").hidden = true; uploadFiles(event.dataTransfer?.files || []); });
-$("#btn-settings").addEventListener("click", () => $("#settings-dialog").showModal());
-$("#settings-close").addEventListener("click", () => $("#settings-dialog").close());
-$("#settings-dialog").addEventListener("click", event => {
-  if (event.target !== event.currentTarget) return;
-  const bounds = event.currentTarget.getBoundingClientRect();
-  if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) event.currentTarget.close();
-});
-document.addEventListener("keydown", event => { if (event.key === "Escape" && !$("#settings-dialog").open) { showNotice(); dragDepth = 0; $("#drop-veil").hidden = true; } });
+document.addEventListener("keydown", event => { if (event.key === "Escape") { showNotice(); dragDepth = 0; $("#drop-veil").hidden = true; } });
 try {
   const pending = JSON.parse(sessionStorage.getItem("pending-job") || "null");
   if (pending?.body?.request_id && Array.isArray(pending.queue)) { state.pending = pending; state.queue = pending.queue; state.mode = pending.mode; showNotice(t("start_uncertain", { reason: "/api/process" })); }
