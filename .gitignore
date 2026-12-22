@@ -26,3 +26,6 @@
 /docs/*
 !/docs/before.jpg
 !/docs/after.jpg
+!/docs/icons/
+/docs/icons/*
+!/docs/icons/*.svg
