@@ -593,14 +593,27 @@ else:
 """
 
 
+DIALOG_TIMEOUT = 600
+
+
+class DialogError(RuntimeError):
+    pass
+
+
 def native_dialog(mode: str):
     try:
         out = subprocess.run([sys.executable, "-c", DIALOG_SCRIPT, mode],
                              capture_output=True, text=True, encoding="utf-8",
-                             errors="replace", timeout=600)
-        return [line.strip() for line in out.stdout.splitlines() if line.strip()]
-    except Exception:
-        return []
+                             errors="replace", timeout=DIALOG_TIMEOUT,
+                             env={**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHON_COLORS": "0"})
+    except subprocess.TimeoutExpired as e:
+        raise DialogError(f"окно выбора закрыто: за {DIALOG_TIMEOUT} секунд ничего не выбрано") from e
+    except OSError as e:
+        raise DialogError(f"окно выбора не запустилось через {sys.executable}: {e}") from e
+    if out.returncode != 0:
+        reason = (out.stderr.strip().splitlines() or ["причина не указана"])[-1]
+        raise DialogError(f"окно выбора упало с кодом {out.returncode}: {reason}")
+    return [line.strip() for line in out.stdout.splitlines() if line.strip()]
 
 # ---------------------------------------------------------------- HTTP server
 
@@ -674,7 +687,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/browse":
             data = self.read_json()
             mode = data.get("mode", "files")
-            picked = native_dialog(mode)
+            try:
+                picked = native_dialog(mode)
+            except DialogError as e:
+                return self.send_json({"error": str(e)}, 500)
             cancelled = not picked          # пустой выбор из диалога - это отмена,
             paths = picked                  # а не "в папке нет видео"
             if mode == "folder" and picked:
