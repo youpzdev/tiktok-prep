@@ -4,7 +4,6 @@
 import json
 import math
 import os
-import random
 import re
 import shutil
 import socket
@@ -167,20 +166,29 @@ def probe(path: str):
         except (TypeError, ValueError):
             return None
 
+    width, height = v.get("width"), v.get("height")
+    if any(int(side.get("rotation", 0)) % 180 for side in v.get("side_data_list", [])):
+        width, height = height, width
+
     return {
         "path": path,
         "name": os.path.basename(path),
+        "container": fmt.get("format_name"),
+        "b_frames": v.get("has_b_frames", 0),
         "size": size,
         "duration": float(fmt.get("duration", 0) or 0),
+        "video_duration": float(v.get("duration", 0) or 0),
         "movie_duration": movie_duration(path),
         "bitrate": int(fmt.get("bit_rate", 0) or 0),
-        "width": v.get("width"),
-        "height": v.get("height"),
+        "width": width,
+        "height": height,
         "fps": fps_of(v),
         "frames": as_int(v.get("nb_frames")),
         "vcodec": v.get("codec_name"),
         "pix_fmt": v.get("pix_fmt"),
         "acodec": a.get("codec_name") if a else None,
+        "aprofile": a.get("profile") if a else None,
+        "channels": a.get("channels") if a else None,
         "audio_hz": int(a.get("sample_rate", 0) or 0) if a else None,
     }
 
@@ -220,7 +228,7 @@ PROFILES = {
         "refs": _env("S_REFS", 1, int),
         "level": _env("S_LEVEL", "5.2"),
         "audio_bitrate": _env("S_ABR", "200k"),
-        "reencode": "always",
+        "reencode": "auto",
         "x264_params": _env("S_X264", "weightb=0:chroma-qp-offset=2"),
         "footer": True,
     },
@@ -241,7 +249,7 @@ PROFILES = {
         "refs": _env("M_REFS", 4, int),
         "level": _env("M_LEVEL", "6.0"),
         "audio_bitrate": _env("M_ABR", "320k"),
-        "reencode": "always",
+        "reencode": "auto",
         "x264_params": _env("M_X264", "weightb=0:chroma-qp-offset=2"),
         "footer": True,
     },
@@ -250,13 +258,7 @@ DEFAULT_MODE = _env("MODE", "stealth")
 if DEFAULT_MODE not in PROFILES:
     DEFAULT_MODE = "stealth"
 
-INFLATE_DEFAULT = _env("INFLATE", 0, int)
-
-GHOST_DEFAULT = _env("GHOST", 10, int)
-
-# Строка энкодера, которая уходит в SEI вместо настроек x264, и шаблон ©too.
-MASK_SEI = _env("SEI", "EditingVC1-v1.6.0.3-cv")
-MASK_MAXRATE_BPS = _env("MASK_MAXRATE", 32428000, int)
+TAIL_DEFAULT = _env("TAIL", 1, int) != 0
 
 # 0xC0000005 access violation: флаки-сборки ffmpeg / Raptor Lake иногда падают
 # посреди энкода - та же команда обычно проходит с ретрая.
@@ -288,7 +290,7 @@ def _safe_rm(path):
 
 COPY_VCODECS = {"h264"}
 COPY_PIX_FMTS = {"yuv420p", "yuvj420p"}
-COPY_ACODECS = {"aac"}
+COPY_AUDIO_RATES = {44100, 48000}
 
 
 def can_copy_stream(info: dict, profile: dict):
@@ -303,6 +305,9 @@ def can_copy_stream(info: dict, profile: dict):
     if info.get("vcodec") not in COPY_VCODECS:
         return False
     if info.get("pix_fmt") not in COPY_PIX_FMTS:
+        return False
+    # AVI не хранит время показа, при копировании B-кадры встают не по порядку
+    if info.get("container") == "avi" and info.get("b_frames"):
         return False
     w, h = info.get("width") or 0, info.get("height") or 0
     if not w or not h:
@@ -320,14 +325,17 @@ def build_copy_command(src: str, dst: str, info: dict, audio_bitrate: str = "200
     cmd = [FFMPEG, "-y", "-hide_banner", "-loglevel", "error",
            "-progress", "pipe:1", "-nostats",
            "-i", src, "-map", "0:v:0", "-map", "0:a:0?", "-c:v", "copy"]
-    # Звук приводится к 48 кГц всегда: у нативного экспорта другой частоты не
-    # бывает, а перекодирование дорожки стоит доли секунды и видео не трогает.
-    if info.get("acodec") in COPY_ACODECS and info.get("audio_hz") == 48000:
+    if (info.get("acodec") == "aac" and info.get("aprofile") == "LC"
+            and info.get("channels") in (1, 2) and info.get("audio_hz") in COPY_AUDIO_RATES):
+        audio_hz = info["audio_hz"]
         cmd += ["-c:a", "copy"]
     elif info.get("acodec"):
+        audio_hz = 48000
         cmd += ["-c:a", "aac", "-profile:a", "aac_low", "-ar", "48000",
                 "-b:a", audio_bitrate, "-ac", "2"]
-    cmd += ["-map_metadata", "-1", "-metadata", f"artist={BRAND}",
+    if info.get("acodec"):
+        cmd += ["-movie_timescale", str(audio_hz)]
+    cmd += ["-map_metadata", "-1", "-map_chapters", "-1", "-metadata", f"artist={BRAND}",
             "-movflags", "+faststart", dst]
     return cmd
 
@@ -350,7 +358,7 @@ def reference_fps(info, profile):
     source_fps = info.get("fps") or 60.0
     if not math.isfinite(source_fps) or source_fps <= 0:
         source_fps = 60.0
-    duration, frames = info.get("duration") or 0, info.get("frames") or 0
+    duration, frames = info.get("video_duration") or 0, info.get("frames") or 0
     measured = frames / duration if frames > 0 and duration > 0 else source_fps
     if not math.isfinite(measured) or measured < source_fps * 0.95:
         measured = source_fps
@@ -361,7 +369,11 @@ def reference_rates(info, profile):
     duration = info.get("movie_duration") or info.get("duration") or 0
     size = info.get("size") or 0
     if math.isfinite(duration) and duration > 0 and size > 0:
-        rate = max(1, int(size * 8 / duration / 1000))
+        width, height = info.get("width") or 0, info.get("height") or 0
+        factor = min(1.0, profile["max_short"] / min(width, height),
+                     profile["max_long"] / max(width, height)) if width and height else 1.0
+        slowdown = min(1.0, reference_fps(info, profile) / (info.get("fps") or reference_fps(info, profile)))
+        rate = max(1, int(size * 8 / duration / 1000 * factor ** 2 * slowdown))
     else:
         width, height = info.get("width") or 1080, info.get("height") or 1920
         factor = min(1.0, profile["max_short"] / min(width, height),
@@ -369,16 +381,6 @@ def reference_rates(info, profile):
         rate = max(1, int((profile.get("bpp") or 0.232) * width * height * factor ** 2
                          * reference_fps(info, profile) / 1000))
     return f"{rate}k", profile.get("maxrate") or f"{rate * 2}k", profile.get("bufsize") or f"{rate * 3}k"
-
-
-def reference_encoder_json(info, profile):
-    rate, maxrate, _ = reference_rates(info, profile)
-    def bits(value):
-        suffix = value[-1:].lower()
-        return int(float(value[:-1]) * (1000 if suffix == "k" else 1000000)) if suffix in ("k", "m") else int(value)
-    return json.dumps({"aid": "0", "libevc": "0", "trans_type": "-2",
-                       "bitrate": str(bits(rate)), "maxrate": str(bits(maxrate)),
-                       "extra": "{}"}, separators=(",", ":"))
 
 
 def target_rate_args(info: dict, profile: dict):
@@ -453,7 +455,7 @@ def build_reencode_command(src: str, dst: str, info: dict, profile: dict):
             "-colorspace", "bt709", "-color_range", "tv",
             "-c:a", "aac", "-profile:a", "aac_low", "-ar", "48000",
             "-b:a", profile["audio_bitrate"], "-ac", "2",
-            "-map_metadata", "-1", "-metadata", f"artist={BRAND}"]
+            "-map_metadata", "-1", "-map_chapters", "-1", "-metadata", f"artist={BRAND}"]
     if profile["level"]:
         cmd += ["-level", profile["level"]]
     if profile.get("x264_params"):
@@ -465,8 +467,7 @@ def build_reencode_command(src: str, dst: str, info: dict, profile: dict):
 def process_job(job_id: str):
     job = JOBS[job_id]
     profile = PROFILES[job.get("mode", DEFAULT_MODE)]
-    inflate = int(job.get("inflate", 0) or 0)
-    ghost = int(job.get("ghost", GHOST_DEFAULT) or 0)
+    tail = job.get("tail", TAIL_DEFAULT)
     for item in job["files"]:
         if job.get("cancelled"):
             item["status"] = "cancelled"
@@ -552,19 +553,10 @@ def process_job(job_id: str):
                 # копирования, честнее пережать, чем отдать файл с ошибкой
                 item["progress"] = 0.97
                 try:
-                    if profile.get("recipe") == "reference":
-                        patch = mp4mask.mask_reference(
-                            tmp, dst, ghost=ghost, too_value=reference_encoder_json(info, profile))
-                    else:
-                        patch = mp4mask.mask(
-                            tmp, dst, sei_text=MASK_SEI,
-                            too_value=mp4mask.encoder_json(MASK_MAXRATE_BPS,
-                                                           random.randint(10 ** 8, 10 ** 9 - 1),
-                                                           time.time()),
-                            ghost=ghost, inflate=inflate)
+                    patch = mp4mask.mask_tail(tmp, dst, tail=tail)
                     break
                 except Exception as e:
-                    # mask() пишет через .part и переименовывает, так что готовый
+                    # mask_tail() пишет через .part и переименовывает, так что готовый
                     # файл от прошлого прогона здесь цел - удалять dst нельзя.
                     log_ffmpeg(["mp4mask", tmp, dst], -1, str(e))
                     mask_error = str(e)
@@ -595,8 +587,8 @@ def process_job(job_id: str):
             _safe_rm(tmp)
             continue
         item["patch"] = patch
-        if patch.get("encoder_left") or not patch.get("too_set"):
-            item["warning"] = "mask_incomplete"
+        if tail and not patch["tail_samples"]:
+            item["warning"] = "short_audio" if info["acodec"] else "no_audio"
         _safe_rm(tmp)
 
         item["progress"] = 1.0
@@ -613,7 +605,7 @@ def start_job_request(data):
         if not isinstance(request_id, str) or not re.fullmatch(r"[0-9a-fA-F]{32}", request_id):
             return {"error": "request_id должен содержать 32 шестнадцатеричных символа"}, 400
         request_id = request_id.lower()
-    declared = json.dumps({key: data[key] for key in ("paths", "mode", "ghost", "inflate") if key in data},
+    declared = json.dumps({key: data[key] for key in ("paths", "mode", "tail") if key in data},
                           sort_keys=True, separators=(",", ":")) if request_id else None
     with JOBS_LOCK:
         previous = JOBS.get(request_id) if request_id else None
@@ -630,20 +622,14 @@ def start_job_request(data):
         mode = data.get("mode") or DEFAULT_MODE
         if mode not in PROFILES:
             return {"error": f"неизвестный режим: {mode}"}, 400
-        try:
-            inflate = max(0, min(30, int(data.get("inflate", INFLATE_DEFAULT))))
-        except (TypeError, ValueError):
-            inflate = INFLATE_DEFAULT
-        try:
-            ghost = max(0, min(30, int(data.get("ghost", GHOST_DEFAULT))))
-        except (TypeError, ValueError):
-            ghost = GHOST_DEFAULT
+        tail = data.get("tail", TAIL_DEFAULT)
+        if not isinstance(tail, bool):
+            return {"error": f"tail должен быть true или false, получено {tail!r}"}, 400
         job_id = request_id or uuid.uuid4().hex[:12]
         job = {
             "status": "running",
             "mode": mode,
-            "inflate": inflate,
-            "ghost": ghost,
+            "tail": tail,
             "files": [{"src": p, "name": os.path.basename(p),
                        "status": "queued", "progress": 0.0} for p in paths],
         }
@@ -722,8 +708,7 @@ class Handler(BaseHTTPRequestHandler):
                 "ffmpeg": bool(FFMPEG), "ffprobe": bool(FFPROBE),
                 "version": ffmpeg_version(), "ffmpeg_path": FFMPEG,
                 "default_mode": DEFAULT_MODE,
-                "inflate_default": INFLATE_DEFAULT,
-                "ghost_default": GHOST_DEFAULT,
+                "tail_default": TAIL_DEFAULT,
                 "modes": [{"id": k,
                            "label": v["label"],
                            "max_short": v["max_short"],

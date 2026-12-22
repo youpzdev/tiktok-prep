@@ -8,9 +8,6 @@ import struct
 # Боксы-контейнеры, в которые нужно спускаться. Остальное - непрозрачные листья.
 CONTAINERS = {b"moov", b"trak", b"mdia", b"minf", b"stbl"}
 
-# Визуальные sample-entry, у которых есть поле compressorname.
-VISUAL_ENTRIES = {b"avc1", b"avc3", b"hev1", b"hvc1", b"av01", b"vp09", b"vp08",
-                  b"mp4v", b"encv", b"dvav", b"dvhe"}
 
 
 class Mp4Error(Exception):
@@ -108,123 +105,18 @@ def _stsz_info(box):
     return sample_size, count
 
 
-def _stsz_append(box, n, size):
-    """Дописать n сэмплов размера size. Разворачивает constant-size в таблицу."""
-    d = bytearray(box["data"])
-    sample_size, count = struct.unpack(">II", d[4:12])
-    if sample_size != 0:
-        # constant-size → превращаем в явную таблицу
-        table = bytearray()
-        for _ in range(count):
-            table += struct.pack(">I", sample_size)
-        d = bytearray(d[:4]) + struct.pack(">II", 0, count) + table
-    for _ in range(n):
-        d += struct.pack(">I", size)
-    struct.pack_into(">I", d, 8, count + n)         # обновить sample_count
-    box["data"] = bytes(d)
+def _stsz_read(box):
+    size, count = _stsz_info(box)
+    return [size] * count if size else list(struct.unpack_from(f">{count}I", box["data"], 12))
 
 
-def _stts_last_delta(box):
-    d = box["data"]
-    count = struct.unpack(">I", d[4:8])[0]
-    if count == 0:
-        return None
-    off = 8 + (count - 1) * 8
-    return struct.unpack(">I", d[off + 4:off + 8])[0]
+def _stsz_write(box, sizes):
+    box["data"] = box["data"][:4] + struct.pack(f">II{len(sizes)}I", 0, len(sizes), *sizes)
 
 
-def _stts_append(box, sample_count, delta):
-    d = bytearray(box["data"])
-    count = struct.unpack(">I", d[4:8])[0]
-    d += struct.pack(">II", sample_count, delta)
-    struct.pack_into(">I", d, 4, count + 1)
-    box["data"] = bytes(d)
-
-
-def _stsc_count(box):
-    return struct.unpack(">I", box["data"][4:8])[0]
-
-
-def _stsc_append(box, first_chunk, samples_per_chunk, desc_index):
-    d = bytearray(box["data"])
-    count = struct.unpack(">I", d[4:8])[0]
-    d += struct.pack(">III", first_chunk, samples_per_chunk, desc_index)
-    struct.pack_into(">I", d, 4, count + 1)
-    box["data"] = bytes(d)
-
-
-AUDIO_ENTRY_HEADER = 36          # до вложенных боксов в AudioSampleEntry
-VISUAL_ENTRY_HEADER = 86         # то же для VisualSampleEntry
-
-
-def _strip_entry_box(stsd_box, drop_type):
-    """Убрать вложенный бокс (например btrt) из всех sample-entry в stsd.
-
-    btrt объявляет буфер, максимальный и средний битрейт явными числами. Пока он
-    на месте, любой оценщик читает настоящий битрейт прямо из контейнера, и
-    никакие ухищрения с длительностью на него не действуют.
-    """
-    d = bytearray(stsd_box["data"])
-    count = struct.unpack(">I", d[4:8])[0]
-    i = 8
-    removed = 0
-    for _ in range(count):
-        if i + 8 > len(d):
-            break
-        esize = struct.unpack(">I", d[i:i + 4])[0]
-        etype = bytes(d[i + 4:i + 8])
-        if esize < 8:
-            break
-        inner = i + (VISUAL_ENTRY_HEADER if etype in VISUAL_ENTRIES else AUDIO_ENTRY_HEADER)
-        j = inner
-        while j + 8 <= i + esize:
-            bsize = struct.unpack(">I", d[j:j + 4])[0]
-            btype = bytes(d[j + 4:j + 8])
-            if bsize < 8 or j + bsize > i + esize:
-                break
-            if btype == drop_type:
-                del d[j:j + bsize]
-                esize -= bsize
-                d[i:i + 4] = struct.pack(">I", esize)
-                removed += 1
-                continue
-            j += bsize
-        i += esize
-    stsd_box["data"] = bytes(d)
-    return removed
-
-
-def _set_compressorname(stsd_box, text):
-    """Записать compressorname во все визуальные sample-entry.
-
-    Поле длиной 32 байта в формате Pascal-строки: длина, символы, паддинг нулями.
-    MediaInfo читает его как Encoded_Library, поэтому имя энкодера живёт именно
-    здесь. Пустой text обнуляет поле целиком.
-    """
-    raw = text.encode("ascii", "ignore")[:31]
-    if raw:
-        field = bytes([len(raw)]) + raw + bytes(31 - len(raw))
-    else:
-        field = bytes(32)
-    d = bytearray(stsd_box["data"])
-    # payload stsd: version+flags(4) + entry_count(4) + sample-entries
-    i = 8
-    entry_count = struct.unpack(">I", d[4:8])[0]
-    written = 0
-    for _ in range(entry_count):
-        if i + 8 > len(d):
-            break
-        esize = struct.unpack(">I", d[i:i + 4])[0]
-        etype = bytes(d[i + 4:i + 8])
-        if etype in VISUAL_ENTRIES:
-            # compressorname: смещение 50 внутри visual sample entry, длина 32
-            start = i + 50
-            if start + 32 <= len(d):
-                d[start:start + 32] = field
-                written += 1
-        if esize < 8:
-            break
-        i += esize
-    stsd_box["data"] = bytes(d)
-    return written
-
+def _stsc_write(box, counts):
+    """Собрать таблицу из числа сэмплов в каждом чанке, склеивая одинаковые подряд."""
+    entries = [(chunk, count) for chunk, count in enumerate(counts, 1)
+               if chunk == 1 or counts[chunk - 2] != count]
+    box["data"] = box["data"][:4] + struct.pack(">I", len(entries)) + b"".join(
+        struct.pack(">III", chunk, count, 1) for chunk, count in entries)
