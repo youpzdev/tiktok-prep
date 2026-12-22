@@ -4,7 +4,9 @@
 
 # Тикток жмёт. Мы нет.
 
-**TikTok Prep** готовит видео к заливке так, чтобы после публикации<br>твой эдит не превращался в кашу из пикселей.
+**Русский** · [English](README.en.md)
+
+**TikTok Prep** помогает залить видео в TikTok без потери качества.<br>Готовит MP4 так, чтобы после публикации твой эдит не превращался в кашу из пикселей.
 
 [![Релиз](https://img.shields.io/github/v/release/youpzdev/tiktok-prep?style=for-the-badge&label=%D1%80%D0%B5%D0%BB%D0%B8%D0%B7&color=ff2a12&labelColor=130302)](https://github.com/youpzdev/tiktok-prep/releases/latest)
 ![Python 3](https://img.shields.io/badge/python-3-ff2a12?style=for-the-badge&logo=python&logoColor=fff3e4&labelColor=130302)
@@ -48,16 +50,13 @@ winget install Gyan.FFmpeg
 
 <table>
 <tr>
-<td><img src="docs/icons/drop.svg" width="40" alt=""></td>
-<td width="100%"><b>1. Кинь</b><br>Перетащи файлы в окно, выбери кнопкой или возьми папку целиком.</td>
+<td><img src="docs/icons/drop.svg" width="28" align="top" alt=""> <b>1. Кинь</b><br>Перетащи файлы в окно, выбери кнопкой или возьми папку целиком.</td>
 </tr>
 <tr>
-<td><img src="docs/icons/film.svg" width="40" alt=""></td>
-<td width="100%"><b>2. Обработай</b><br>Нажми "Обработать". Очередь можно отменить.</td>
+<td><img src="docs/icons/film.svg" width="28" align="top" alt=""> <b>2. Обработай</b><br>Нажми "Обработать". Очередь можно отменить.</td>
 </tr>
 <tr>
-<td><img src="docs/icons/upload.svg" width="40" alt=""></td>
-<td width="100%"><b>3. Залей</b><br>Забери MP4 и загрузи его через сайт TikTok с компьютера.</td>
+<td><img src="docs/icons/upload.svg" width="28" align="top" alt=""> <b>3. Залей</b><br>Забери MP4 и загрузи его через сайт TikTok с компьютера.</td>
 </tr>
 </table>
 
