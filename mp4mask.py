@@ -1,104 +1,21 @@
-"""Аудиохвост: последние сэмплы AAC подменяются кадром с раскладкой каналов внутри."""
+"""Маска звука: рядом с обычной дорожкой встаёт её копия с нестандартной раскладкой каналов."""
 
+import copy
 import os
 import struct
 
-from mp4boxes import (Mp4Error, _child, _find, _parse, _serialize, _stco_read,
-                      _stco_write, _stsc_write, _stsz_info, _stsz_read, _stsz_write)
+from mp4boxes import Mp4Error, _child, _find, _parse, _serialize
 
-TAIL_SAMPLES = 4
-# AAC raw_data_block: program_config_element с двумя LFE и без основных каналов,
-# затем два элемента LFE. Индекс частоты занимает биты 9-12 от начала кадра.
-TAIL_FRAME = int.from_bytes(bytes.fromhex("a08000400128006400000350000038"), "big")
-TAIL_FRAME_SIZE = 15
 AAC_LC = 2
+# AudioSpecificConfig: AAC LC, раскладка 0, внутри program_config_element с одной
+# боковой парой каналов. Индекс частоты записан дважды, в битах 5-8 и 22-25.
+SIDE_PAIR_CONFIG = 0x1000040040002000
+SIDE_PAIR_CONFIG_SIZE = 8
 
 
-def _sample_tables(trak, media_start, media_end):
-    stbl = trak
-    for kind in (b"mdia", b"minf", b"stbl"):
-        stbl = _child(stbl, kind)
-        if stbl is None:
-            raise Mp4Error(f"в дорожке нет бокса {kind!r}")
-    tables = {kind: _child(stbl, kind) for kind in (b"stsd", b"stsz", b"stts", b"stsc")}
-    offsets = [_child(stbl, kind) for kind in (b"stco", b"co64")]
-    offsets = [box for box in offsets if box is not None]
-    if not all(tables.values()) or len(offsets) != 1:
-        raise Mp4Error("неполный или дублирующийся набор таблиц сэмплов")
-    offset_box = offsets[0]
-    for kind, minimum in ((b"stsd", 8), (b"stsz", 12), (b"stts", 8), (b"stsc", 8)):
-        if len(tables[kind]["data"]) < minimum:
-            raise Mp4Error(f"обрезана таблица сэмплов {kind!r}")
-    if len(offset_box["data"]) < 8:
-        raise Mp4Error("обрезана таблица смещений чанков")
-    fixed, samples = _stsz_info(tables[b"stsz"])
-    expected = 12 if fixed else 12 + samples * 4
-    if len(tables[b"stsz"]["data"]) != expected:
-        raise Mp4Error("повреждена таблица размеров сэмплов")
-    chunk_count = struct.unpack_from(">I", offset_box["data"], 4)[0]
-    width = 8 if offset_box["type"] == b"co64" else 4
-    if len(offset_box["data"]) != 8 + chunk_count * width:
-        raise Mp4Error("повреждена таблица смещений чанков")
-    chunks = _stco_read(offset_box)[1]
-    entries = {}
-    for kind, width, fmt in ((b"stts", 8, ">II"), (b"stsc", 12, ">III")):
-        body = tables[kind]["data"]
-        count = struct.unpack_from(">I", body, 4)[0]
-        if len(body) != 8 + count * width:
-            raise Mp4Error(f"повреждена таблица сэмплов {kind!r}")
-        entries[kind] = [struct.unpack_from(fmt, body, 8 + i * width) for i in range(count)]
-    if sum(count for count, _ in entries[b"stts"]) != samples:
-        raise Mp4Error("число сэмплов в таблицах времени и размеров не совпадает")
-    if samples == 0:
-        if chunks or entries[b"stsc"]:
-            raise Mp4Error("у пустой дорожки есть записи чанков")
-        return tables, offset_box, chunks, [], samples
-    mappings = entries[b"stsc"]
-    descriptions = struct.unpack_from(">I", tables[b"stsd"]["data"], 4)[0]
-    if not chunks or not mappings or mappings[0][0] != 1:
-        raise Mp4Error("нет записи первого чанка")
-    previous = 0
-    for first, count, description in mappings:
-        if first <= previous or first > len(chunks) or count == 0 or not 1 <= description <= descriptions:
-            raise Mp4Error("повреждена таблица распределения сэмплов по чанкам")
-        previous = first
-    sample_index = 0
-    mapping_index = 0
-    sizes = tables[b"stsz"]["data"]
-    chunk_counts = []
-    for chunk_index, offset in enumerate(chunks, 1):
-        while mapping_index + 1 < len(mappings) and mappings[mapping_index + 1][0] <= chunk_index:
-            mapping_index += 1
-        chunk_samples = mappings[mapping_index][1]
-        if sample_index + chunk_samples > samples:
-            raise Mp4Error("чанки ссылаются на несуществующие сэмплы")
-        if fixed:
-            size = fixed * chunk_samples
-        else:
-            size = sum(struct.unpack_from(">I", sizes, 12 + index * 4)[0]
-                       for index in range(sample_index, sample_index + chunk_samples))
-        if offset < media_start or offset + size > media_end:
-            raise Mp4Error("реальный чанк выходит за границы медиаданных")
-        sample_index += chunk_samples
-        chunk_counts.append(chunk_samples)
-    if sample_index != samples:
-        raise Mp4Error("часть реальных сэмплов не привязана к чанкам")
-    return tables, offset_box, chunks, chunk_counts, samples
-
-
-def _box_size(box):
-    if "children" in box:
-        payload = sum(_box_size(child) for child in box["children"])
-        header = 8
-    else:
-        payload = len(box["data"])
-        header = box["header"]
-    if header == 16 or payload + header >= 2 ** 32:
-        header = 16
-    return payload + header
-
-
-def _descriptor(data, start, end):
+def _descriptor(data, start, end, expected):
+    if start >= end or data[start] != expected:
+        raise Mp4Error(f"в esds ожидался дескриптор {expected}, найдено {data[start:start + 1].hex() or 'ничего'}")
     size = 0
     position = start + 1
     for _ in range(4):
@@ -111,60 +28,70 @@ def _descriptor(data, start, end):
             break
     if position + size > end:
         raise Mp4Error("дескриптор esds выходит за границы бокса")
-    return data[start], position, position + size
+    return position, position + size
 
 
-def _aac_rate_index(stsd):
+def _grow_descriptor(data, start, body, end, delta):
+    size = end - body + delta
+    width = body - start - 1
+    if size >= 1 << 7 * width:
+        raise Mp4Error(f"длина {size} не помещается в дескриптор esds шириной {width}")
+    for index in range(width):
+        more = 128 if index < width - 1 else 0
+        data[start + 1 + index] = size >> 7 * (width - 1 - index) & 127 | more
+
+
+def _side_pair_stsd(stsd):
     data = stsd["data"]
     if struct.unpack_from(">I", data, 4)[0] != 1 or data[12:16] != b"mp4a":
-        raise Mp4Error(f"нужна одна запись mp4a, найдено {data[12:16]!r}")
+        raise Mp4Error(f"нужна одна запись AAC (mp4a), найдено {data[12:16]!r}")
     entry_end = 8 + struct.unpack_from(">I", data, 8)[0]
-    esds = next((box for box in _parse(data, 44, entry_end) if box["type"] == b"esds"), None)
-    if esds is None:
+    position = 44
+    while position + 8 <= entry_end and data[position + 4:position + 8] != b"esds":
+        size = struct.unpack_from(">I", data, position)[0]
+        if size < 8:
+            raise Mp4Error(f"битый бокс в описании звука на позиции {position}")
+        position += size
+    if position + 8 > entry_end:
         raise Mp4Error("в описании звука нет бокса esds")
-    body = esds["data"]
-    kind, position, end = _descriptor(body, 4, len(body))
-    if kind != 3:
-        raise Mp4Error(f"неожиданный дескриптор esds {kind}")
-    kind, position, end = _descriptor(body, position + 3, end)
-    if kind != 4:
-        raise Mp4Error(f"неожиданный дескриптор esds {kind}")
-    kind, position, end = _descriptor(body, position + 13, end)
-    if kind != 5 or end - position < 2:
+    esds = position
+    esds_end = esds + struct.unpack_from(">I", data, esds)[0]
+    es = esds + 12
+    es_body, es_end = _descriptor(data, es, esds_end, 3)
+    decoder = es_body + 3
+    decoder_body, decoder_end = _descriptor(data, decoder, es_end, 4)
+    if data[decoder_body] != 0x40:
+        raise Mp4Error(f"нужен AAC, тип звука в esds {data[decoder_body]:#x}")
+    config = decoder_body + 13
+    config_body, config_end = _descriptor(data, config, decoder_end, 5)
+    if config_end - config_body < 2:
         raise Mp4Error("в esds нет настроек декодера AAC")
-    config = struct.unpack_from(">H", body, position)[0]
-    object_type, rate_index = config >> 11, config >> 7 & 15
+    head = struct.unpack_from(">H", data, config_body)[0]
+    object_type, rate_index, channels = head >> 11, head >> 7 & 15, head >> 3 & 15
     if object_type != AAC_LC or rate_index > 12:
         raise Mp4Error(f"нужен AAC LC, получен тип {object_type} с индексом частоты {rate_index}")
-    return rate_index
+    if channels != 2:
+        raise Mp4Error(f"нужен стереозвук, раскладка каналов {channels}")
+
+    side_pair = SIDE_PAIR_CONFIG | rate_index << 55 | rate_index << 38
+    delta = SIDE_PAIR_CONFIG_SIZE - (config_end - config_body)
+    result = bytearray(data)
+    for start, body, end in ((es, es_body, es_end), (decoder, decoder_body, decoder_end),
+                             (config, config_body, config_end)):
+        _grow_descriptor(result, start, body, end, delta)
+    struct.pack_into(">I", result, esds, esds_end - esds + delta)
+    struct.pack_into(">I", result, 8, entry_end - 8 + delta)
+    result[config_body:config_end] = side_pair.to_bytes(SIDE_PAIR_CONFIG_SIZE, "big")
+    return bytes(result)
 
 
-def _tail_frame(rate_index):
-    return (TAIL_FRAME | rate_index << 107).to_bytes(TAIL_FRAME_SIZE, "big")
+def _set_track_id(trak, track_id):
+    header = _child(trak, b"tkhd")
+    offset = 20 if header["data"][0] == 1 else 12
+    header["data"] = header["data"][:offset] + struct.pack(">I", track_id) + header["data"][offset + 4:]
 
 
-def _replace_audio_tail(track):
-    tables = track["tables"]
-    if track["samples"] <= TAIL_SAMPLES:
-        raise Mp4Error(f"звук слишком короткий для аудиохвоста, сэмплов: {track['samples']}")
-    frame = _tail_frame(_aac_rate_index(tables[b"stsd"]))
-    left = track["samples"] - TAIL_SAMPLES
-    _stsz_write(tables[b"stsz"], _stsz_read(tables[b"stsz"])[:left] + [TAIL_FRAME_SIZE] * TAIL_SAMPLES)
-    chunks, counts = [], []
-    for offset, count in zip(track["chunks"], track["counts"]):
-        kept = min(count, left)
-        if kept == 0:
-            break
-        chunks.append(offset)
-        counts.append(kept)
-        left -= kept
-    track["chunks"] = chunks
-    track["tail"] = True
-    _stsc_write(tables[b"stsc"], counts + [TAIL_SAMPLES])
-    return frame * TAIL_SAMPLES
-
-
-def mask_tail(in_path, out_path):
+def mask_audio(in_path, out_path):
     with open(in_path, "rb") as source:
         data = source.read()
     try:
@@ -175,56 +102,36 @@ def mask_tail(in_path, out_path):
     media = [box for box in tree if box["type"] == b"mdat"]
     if len(movies) != 1 or len(media) != 1:
         raise Mp4Error(f"нужен ровно один moov и один mdat, найдено {len(movies)} и {len(media)}")
-    if sum(box["size"] for box in tree) != len(data):
-        raise Mp4Error("найдены лишние байты за пределами боксов MP4")
-    moov, mdat = movies[0], media[0]
-    if moov["start"] > mdat["start"]:
-        raise Mp4Error("moov должен стоять перед mdat")
-    media_start = mdat["start"] + mdat["header"]
-    media_end = mdat["start"] + mdat["size"]
-    tracks, audio, video = [], [], []
+    moov = movies[0]
+    if moov["start"] < media[0]["start"]:
+        raise Mp4Error("moov должен стоять после mdat, иначе съедут смещения чанков")
+    tracks = {b"vide": [], b"soun": []}
     for trak in _find(moov["children"], b"trak"):
-        mdia = _child(trak, b"mdia")
-        hdlr = _child(mdia, b"hdlr") if mdia else None
-        if hdlr is None or len(hdlr["data"]) < 12:
-            raise Mp4Error("не указан тип дорожки")
-        kind = hdlr["data"][8:12]
-        if kind not in (b"vide", b"soun"):
+        kind = next(_find([trak], b"hdlr"))["data"][8:12]
+        if kind not in tracks:
             raise Mp4Error(f"неподдерживаемый тип дорожки {kind!r}")
-        tables, offsets, chunks, counts, samples = _sample_tables(trak, media_start, media_end)
-        track = {"tables": tables, "offsets": offsets, "chunks": chunks, "counts": counts,
-                 "samples": samples, "tail": False}
-        tracks.append(track)
-        (audio if kind == b"soun" else video).append(track)
+        tracks[kind].append(trak)
+    video, audio = tracks[b"vide"], tracks[b"soun"]
     if len(video) != 1 or len(audio) != 1:
         raise Mp4Error(f"нужна одна видеодорожка и одна аудиодорожка, "
                        f"найдено {len(video)} и {len(audio)}")
-    block = _replace_audio_tail(audio[0])
-    position = tree.index(moov)
-    tree.insert(position + 1, {"type": b"free", "header": 8, "start": moov["start"],
-                               "size": moov["size"], "data": bytes(moov["size"] - 8)})
-    tree.append({"type": b"mdat", "header": 8, "start": len(data),
-                 "size": 8 + len(block), "data": block})
-    for _ in range(len(tracks) + 1):
-        shift = _box_size(moov)
-        end = sum(_box_size(box) for box in tree[:-1]) + 8
-        promoted = False
-        for track in tracks:
-            offsets = [value + shift for value in track["chunks"]] + ([end] if track["tail"] else [])
-            box = track["offsets"]
-            if box["type"] == b"stco" and any(value >= 2 ** 32 for value in offsets):
-                box["type"] = b"co64"
-                promoted = True
-            _stco_write(box, offsets)
-        if not promoted and _box_size(moov) == shift:
-            break
-    else:
-        raise Mp4Error("не удалось пересчитать смещения чанков")
+    clean = copy.deepcopy(audio[0])
+    stsd = next(_find(audio, b"stsd"))
+    stsd["data"] = _side_pair_stsd(stsd)
+    header = _child(moov, b"mvhd")
+    track_id = struct.unpack(">I", header["data"][-4:])[0]
+    header["data"] = header["data"][:-4] + struct.pack(">I", track_id + 1)
+    _set_track_id(clean, track_id)
+    last = max(index for index, box in enumerate(moov["children"]) if box["type"] == b"trak")
+    moov["children"].insert(last + 1, clean)
+
     out_path = os.fspath(out_path)
     tmp_path = out_path + ".part"
     try:
         with open(tmp_path, "wb") as target:
-            target.write(_serialize(tree))
+            target.write(data[:moov["start"]])
+            target.write(_serialize([moov]))
+            target.write(data[moov["start"] + moov["size"]:])
         os.replace(tmp_path, out_path)
     except OSError:
         try:

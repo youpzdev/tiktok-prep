@@ -309,16 +309,13 @@ def audio_encode_args(info: dict, bitrate: str):
 def build_copy_command(src: str, dst: str, info: dict, audio_bitrate: str = "200k"):
     """Ремукс без реэнкода: видео остаётся байт в байт, меняется только контейнер."""
     cmd = input_args(src, info) + ["-c:v", "copy"]
-    audio_hz = 48000
     if (info.get("acodec") == "aac" and info.get("aprofile") == "LC" and not needs_silence(info)
-            and info.get("channels") in (1, 2) and info.get("audio_hz") in COPY_AUDIO_RATES):
-        audio_hz = info["audio_hz"]
+            and info.get("channels") == 2 and info.get("audio_hz") in COPY_AUDIO_RATES):
         cmd += ["-c:a", "copy"]
     else:
         cmd += audio_encode_args(info, audio_bitrate)
-    cmd += ["-movie_timescale", str(audio_hz),
-            "-map_metadata", "-1", "-map_chapters", "-1", "-metadata", f"artist={BRAND}",
-            "-movflags", "+faststart", dst]
+    cmd += ["-map_metadata", "-1", "-map_chapters", "-1", "-metadata", f"artist={BRAND}",
+            dst]
     return cmd
 
 
@@ -407,7 +404,7 @@ def build_reencode_command(src: str, dst: str, info: dict, profile: dict):
         cmd += ["-level", profile["level"]]
     if profile.get("x264_params"):
         cmd += ["-x264-params", profile["x264_params"]]
-    cmd += ["-movflags", "+faststart", dst]
+    cmd.append(dst)
     return cmd
 
 
@@ -499,11 +496,11 @@ def process_job(job_id: str):
                 # копирования, честнее пережать, чем отдать файл с ошибкой
                 item["progress"] = 0.97
                 try:
-                    mp4mask.mask_tail(tmp, dst)
+                    mp4mask.mask_audio(tmp, dst)
                     patched = True
                     break
                 except Exception as e:
-                    # mask_tail() пишет через .part и переименовывает, так что готовый
+                    # mask_audio() пишет через .part и переименовывает, так что готовый
                     # файл от прошлого прогона здесь цел - удалять dst нельзя.
                     log_ffmpeg(["mp4mask", tmp, dst], -1, str(e))
                     mask_error = str(e)
