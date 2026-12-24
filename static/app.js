@@ -13,7 +13,7 @@ const messages = {
   engine_restart_help: ["Работает прежний сервер. Закрой его окно и запусти start.bat заново.", "The previous server is running. Close its window and run start.bat again."],
   engine_help: ["Для обработки установи ffmpeg: winget install Gyan.FFmpeg", "Install ffmpeg to process videos: winget install Gyan.FFmpeg"],
   retry: ["Повторить", "Retry"], btn_files: ["Добавить ещё", "Add more"], btn_folder: ["Взять папку целиком", "Take a whole folder"],
-  promise: ["H.264 до 1080p60 копируется бит в бит. Остальное один раз перекодируется под 1080p60. Рядом со звуком встаёт его копия с другой раскладкой каналов, на ней и держится приём.", "H.264 up to 1080p60 is copied bit for bit. Everything else is re-encoded once to 1080p60. The sound gets a twin track with a different channel layout, that is what makes it work."],
+  promise: ["H.264 до 1080p60 копируется бит в бит. Остальное один раз перекодируется под 1080p60. Рядом со звуком встаёт копия с другой раскладкой каналов, в ней весь приём.", "H.264 up to 1080p60 is copied bit for bit. Everything else is re-encoded once to 1080p60. The sound gets a twin track with a different channel layout, that is what makes it work."],
   copied: ["без пережатия", "not re-encoded"], encoded: ["перекодировано", "re-encoded"],
   empty_title: ["Кидай сюда", "Drop it here"],
   
