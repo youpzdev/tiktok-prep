@@ -100,20 +100,24 @@ Pixels and frames are never invented, 720p30 won't become 1080p60.
 
 ## <img src="docs/icons/wave.svg" width="28" align="top" alt=""> What happens to the sound
 
-The patcher replaces the last four audio samples and rebuilds the MP4 tables.
-That is less than 0.1 seconds at the very end. You never get a file without the
-tail: if it couldn't be added, you see an error instead of a silent swap.
+![Two audio tracks in one file: the first declares a side channel pair, the second is plain stereo](docs/twin-en.jpg)
 
-- AAC LC at 44.1 or 48 kHz is copied, anything else is converted to AAC 48 kHz.
+The file ends up with two audio tracks that read the same data. The first one is
+described as a pair of side channels instead of plain stereo, the second stays an
+honest copy. The patcher doesn't touch the sound itself, only the MP4 tables. If
+the track couldn't be added, you see an error instead of a silent swap.
+
+- Stereo AAC LC at 44.1 or 48 kHz is copied. Mono and everything else is
+  converted to stereo AAC 48 kHz.
 - If there is no sound, or less than half a second of it, silence is added up to
-  the end of the clip, because the tail needs something to hold on to.
+  the end of the clip: without an audio track there is nothing to twin.
 
 <a id="why"></a>
 
 ## <img src="docs/icons/bolt.svg" width="28" align="top" alt=""> Why it works
 
-I don't know TikTok's exact algorithm. Plain ffmpeg fails on this tail with
-a channel layout error. My guess is that the server-side re-encode trips over it
+I don't know TikTok's exact algorithm. Plain ffmpeg picks the first track and
+fails when re-encoding it to AAC: `Unsupported channel layout`. My guess is that the server-side re-encode trips over it
 the same way, so viewers get the original file. I can't check that from outside.
 
 Claiming that one tag is guaranteed to beat compression, dodge copyright checks
@@ -140,7 +144,7 @@ Copying takes seconds, re-encoding 4K takes noticeably longer.
 Uploading through the website on a computer is tested. I haven't tested this
 method through the phone app.
 
-A player may complain about the last audio frames. That's the tail.
+A player may list two audio tracks. That's intended, they sound the same.
 
 Check the published video from another device or account. The local copy and
 cache on your phone don't show what everyone else sees. A successfully processed
@@ -154,7 +158,7 @@ button here.
 
 ## <img src="docs/icons/book.svg" width="28" align="top" alt=""> How I got here
 
-Six attempts, five of them missed or are already dead.
+Seven attempts, six of them missed or are already dead.
 
 <details>
 <summary><b>Read the story</b></summary>
@@ -231,7 +235,21 @@ through the website. The quality stayed.
 
 The method is called obx and comes from the open project
 [tiktok-lossless-upload](https://github.com/buwryme/tiktok-lossless-upload)
-(MIT, Copyright (c) 2026 miles). The implementation here is my own.
+(MIT, Copyright (c) 2026 miles). The implementation here was my own.
+
+It didn't live long. The day the tail version came out, TikTok tweaked the
+algorithm again and the quality went down with it.
+
+#### Attempt 7 - the twin track
+
+I took a working file and compared it with its source once more. The media data
+matched to the byte, so there's no need to damage the sound anymore. The whole
+difference is in the description: there are two audio tracks now, and the first
+one declares a side channel pair instead of stereo.
+
+From the same source my patcher built the same file, byte for byte. On December
+24, 2026 I uploaded a 1080x1080 60 FPS clip processed by this tool through the
+website. The quality is perfect.
 
 </details>
 
